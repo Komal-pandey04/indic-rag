@@ -1,0 +1,80 @@
+{
+  "documents": 10,
+  "pages": 70,
+  "ocr_pages": 68,
+  "native_pages": 2,
+  "empty_pages": 0,
+  "per_document": [
+    {
+      "document": "Hostel-Sports-Refund-Policy-for-Returning-Students-AY-2025-26.pdf",
+      "pages": 2,
+      "ocr": 0,
+      "native": 2,
+      "empty": 0
+    },
+    {
+      "document": "Internship-Policy-SOL.pdf",
+      "pages": 10,
+      "ocr": 10,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Placement-Policy.pdf",
+      "pages": 9,
+      "ocr": 9,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Policy_Professor-of-Practice.pdf",
+      "pages": 2,
+      "ocr": 2,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Posh_.pdf",
+      "pages": 11,
+      "ocr": 11,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Retention-Disposal-Policy-\u2013-Answer-Sheets-Examination-Material_.pdf",
+      "pages": 4,
+      "ocr": 4,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Scholarship-Policy-26-27_compressed.pdf",
+      "pages": 10,
+      "ocr": 10,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Sports-Policy.pdf",
+      "pages": 11,
+      "ocr": 11,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "Sports-Scholarship-Policy.pdf",
+      "pages": 4,
+      "ocr": 4,
+      "native": 0,
+      "empty": 0
+    },
+    {
+      "document": "UFM.pdf",
+      "pages": 7,
+      "ocr": 7,
+      "native": 0,
+      "empty": 0
+    }
+  ],
+  "pending_review": 70
+}

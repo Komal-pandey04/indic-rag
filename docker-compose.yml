@@ -1,0 +1,33 @@
+# One command: docker compose up --build
+# Dense/hybrid-with-embeddings:  WITH_ML=1 docker compose up --build   (first run downloads the model)
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        WITH_ML: ${WITH_ML:-0}
+    env_file: [.env]
+    environment:
+      INDICRAG_DATA: /app/data
+    volumes:
+      - ./data:/app/data            # your PDFs + processed JSONL stay on your machine
+      - ./indexes:/app/indexes      # cached embeddings
+      - hf_cache:/root/.cache/huggingface
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      retries: 10
+      start_period: 60s
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports: ["3000:3000"]
+    depends_on: [backend]
+
+volumes:
+  hf_cache:

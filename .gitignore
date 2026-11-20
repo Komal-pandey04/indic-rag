@@ -1,0 +1,14 @@
+.enc.example
+.env
+.env.*
+!.env.example
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+.next/
+indexes/
+results/
+frontend/next-env.d.ts
+data/benchmarks/
+data/logs/

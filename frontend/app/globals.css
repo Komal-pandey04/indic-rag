@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Blue + white design system. Colors are RGB triplets so Tailwind opacity modifiers work. */
+:root, :root[data-theme="light"] {
+  --bg: 245 248 255; --surface: 255 255 255; --subtle: 235 241 254; --line: 217 227 245;
+  --ink: 15 27 61; --muted: 95 108 138;
+  --brand: 29 78 216; --brand-ink: 255 255 255; --brand-soft: 219 231 254;
+  --warn: 161 98 7; --warn-soft: 254 243 199; --ok: 4 120 87;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: 9 15 30; --surface: 16 26 47; --subtle: 22 35 62; --line: 36 53 88;
+  --ink: 230 236 250; --muted: 147 162 196;
+  --brand: 96 165 250; --brand-ink: 8 18 40; --brand-soft: 25 44 82;
+  --warn: 251 191 36; --warn-soft: 56 42 10; --ok: 52 211 153;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: rgb(var(--bg)); color: rgb(var(--ink));
+  font-family: Inter, system-ui, "Noto Sans Devanagari", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
+}
+a { color: rgb(var(--brand)); }
+:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.scroll-thin::-webkit-scrollbar { width: 8px; } .scroll-thin::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

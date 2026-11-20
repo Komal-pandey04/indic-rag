@@ -1,0 +1,4 @@
+-r requirements.txt
+# Optional heavy stack for dense retrieval + reranking (needs Python 3.11/3.12)
+sentence-transformers
+faiss-cpu
