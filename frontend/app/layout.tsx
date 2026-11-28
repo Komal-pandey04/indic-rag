@@ -1,16 +1,24 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import "./globals.css";
-import Shell from "@/components/Shell";
+import "katex/dist/katex.min.css";
+import Providers from "@/components/Providers";
+import { themeInitScript } from "@/lib/theme";
 
-export const metadata = { title: "IndicRAG-QA", description: "Ask in your language. Get answers backed by official evidence." };
+export const metadata: Metadata = {
+  title: "IndiGRAG — Ask your PDFs in English, हिन्दी and Hinglish",
+  description: "Multilingual document intelligence: upload PDFs, ask by text or voice, get cited answers.",
+};
 
-// Runs before first paint so there is no light/dark flash.
-const themeScript = `try{var m=localStorage.getItem("indicrag.theme")||"system";var d=m==="dark"||(m==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light"}catch(e){}`;
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head><meta name="viewport" content="width=device-width, initial-scale=1" /><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body><Shell>{children}</Shell></body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

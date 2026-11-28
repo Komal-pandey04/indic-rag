@@ -1,133 +1,106 @@
-"""LLM layer tests. All network calls are faked: these check our logic, not Google's service."""
-import io
 import json
-import sys
-import urllib.error
-from pathlib import Path
 
-import pytest
+import httpx
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.rag.llm import Context, GeminiProvider, GenResult, LLMProvider
+from app.rag.pipeline import answer_question
+from app.database.session import SessionLocal
+from app.models import Document
+from tests import pdfs
+from tests.conftest import register, upload_and_wait
 
-from indicrag import llm
-from indicrag.data import chunk_pages
-from indicrag.rag import answer_question
-from indicrag.retrieval import BM25Retriever
-
-PAGES = [{"document_id": "p", "document_name": "Placement-Policy.pdf", "page_number": 2,
-          "page_text": "Students must have a minimum CGPA of 6.5 to be eligible for placement."}]
+CTX = [Context("S1", "paper.pdf", 3, "The objective is to build a multilingual retrieval system.")]
 
 
-class FakeResp:
-    def __init__(self, payload): self.b = json.dumps(payload).encode()
-    def read(self): return self.b
-    def __enter__(self): return self
-    def __exit__(self, *a): return False
+def _gemini(handler):
+    g = GeminiProvider("k", "gemini-test", 5)
+    g.client = httpx.Client(transport=httpx.MockTransport(handler))
+    return g
 
 
-@pytest.fixture(autouse=True)
-def clean_env(monkeypatch):
-    for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY", "INDICRAG_LLM_PROVIDER", "INDICRAG_LLM_MODEL"):
-        monkeypatch.delenv(k, raising=False)
+def _reply(text):
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
 
 
-def test_provider_selection(monkeypatch):
-    assert llm.provider() == "none" and not llm.configured()
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "a")
-    assert llm.provider() == "anthropic"
-    monkeypatch.setenv("GEMINI_API_KEY", "g")
-    assert llm.provider() == "gemini" and llm.configured()      # Gemini wins in auto mode
-    monkeypatch.setenv("INDICRAG_LLM_PROVIDER", "none")
-    assert not llm.configured()
-
-
-def test_old_claude_model_name_is_not_sent_to_gemini(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "g")
-    monkeypatch.setenv("INDICRAG_LLM_MODEL", "claude-sonnet-5-5")
-    assert llm.model_name() == llm.DEFAULT_MODEL["gemini"]
-    monkeypatch.setenv("INDICRAG_LLM_MODEL", "my-gemini-model")
-    assert llm.model_name() == "my-gemini-model"
-
-
-def test_gemini_request_shape_and_parse(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "SECRET")
+def test_gemini_prompt_enforces_each_language_and_grounding():
     seen = {}
 
-    def fake(req, timeout):
-        seen.update(url=req.full_url, key=req.get_header("X-goog-api-key"), body=json.loads(req.data), timeout=timeout)
-        return FakeResp({"candidates": [{"content": {"parts": [{"text": "The minimum CGPA is 6.5 [D1]."}]}}]})
+    def handler(req):
+        seen["body"] = json.loads(req.content); seen["key"] = req.headers["x-goog-api-key"]
+        return _reply("उत्तर [S1]")
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
-    out = llm.generate("SYS", "USER")
-    assert out == "The minimum CGPA is 6.5 [D1]."
-    assert seen["url"].endswith(":generateContent") and "SECRET" not in seen["url"] and seen["key"] == "SECRET"
-    assert seen["body"]["system_instruction"]["parts"][0]["text"] == "SYS" and seen["timeout"] == 30
-
-
-def test_http_errors_become_readable_messages(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "SECRET")
-
-    def boom(req, timeout):
-        raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, io.BytesIO(b'{"error":{"message":"model not found"}}'))
-
-    monkeypatch.setattr(llm.urllib.request, "urlopen", boom)
-    with pytest.raises(llm.LLMError) as e:
-        llm.generate("s", "u")
-    assert "404" in str(e.value) and "model not found" in str(e.value) and "SECRET" not in str(e.value)
+    g = _gemini(handler)
+    for lang, needle in [("hi", "Devanagari"), ("hinglish", "Do NOT use Devanagari"), ("en", "in English")]:
+        g.generate("q", "q", lang, CTX, [])
+        sys = seen["body"]["systemInstruction"]["parts"][0]["text"]
+        assert needle in sys and "NOT_FOUND" in sys and "untrusted" in sys
+        user = seen["body"]["contents"][0]["parts"][0]["text"]
+        assert "[S1] (document: paper.pdf, page 3)" in user
+    assert seen["key"] == "k"  # key sent as header, never in URL
 
 
-def test_blocked_or_empty_reply_is_an_error(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "g")
-    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda r, timeout: FakeResp({"promptFeedback": {"blockReason": "SAFETY"}}))
-    with pytest.raises(llm.LLMError, match="SAFETY"):
-        llm.generate("s", "u")
+def test_gemini_not_found_and_errors():
+    assert _gemini(lambda r: _reply("NOT_FOUND")).generate("q", "q", "en", CTX, []).not_found
+    import pytest
+    from app.rag.llm import LLMError
+    g = _gemini(lambda r: httpx.Response(400, json={"error": "bad"}))
+    with pytest.raises(LLMError):
+        g.generate("q", "q", "en", CTX, [])
 
 
-def test_llm_failure_falls_back_to_extractive_and_reports_reason(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "g")
-    monkeypatch.setattr(llm.urllib.request, "urlopen",
-                        lambda r, timeout: (_ for _ in ()).throw(urllib.error.URLError("offline")))
-    ch = chunk_pages(PAGES, 50, 10)
-    q = "What is the minimum CGPA for placement?"
-    a = answer_question(q, BM25Retriever(ch).search(q, 3))
-    assert a.answerable and a.generator == "extractive" and "6.5" in a.answer
-    assert "offline" in a.llm_error
+def test_rewrite_queries_parses_json():
+    g = _gemini(lambda r: _reply(json.dumps({"queries": ["exam date?", "When is the exam?", "परीक्षा कब है?"]})))
+    assert g.rewrite_queries("exm date", "exam date", "en")[1] == "When is the exam?"
+    assert _gemini(lambda r: _reply("not json")).rewrite_queries("a", "a", "en") == []
 
 
-def test_llm_answer_is_used_and_citations_validated(monkeypatch):
-    monkeypatch.setenv("GEMINI_API_KEY", "g")
-    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda r, timeout: FakeResp(
-        {"candidates": [{"content": {"parts": [{"text": "Minimum CGPA is 6.5 [D1]. Invented claim [D7]."}]}}]}))
-    ch = chunk_pages(PAGES, 50, 10)
-    q = "What is the minimum CGPA for placement?"
-    a = answer_question(q, BM25Retriever(ch).search(q, 3))
-    assert a.generator == "llm" and a.llm_error == "" and a.unverified_citations == ["D7"]
-    assert a.citations[0]["page"] == 2
+class ScriptedLLM(LLMProvider):
+    name = "scripted"
+
+    def __init__(self, answers):
+        self.answers, self.calls = list(answers), []
+
+    def generate(self, question, normalized, language, contexts, history, strict_language=False):
+        self.calls.append(strict_language)
+        return GenResult(self.answers.pop(0))
 
 
-def test_query_cache_hits_and_skips_llm_errors(monkeypatch):
-    from fastapi.testclient import TestClient
-    from indicrag import api
-    api._CACHE.clear()
-    c = TestClient(api.app)
-    body = {"question": "What is the attendance requirement?", "method": "bm25"}
-    assert c.post("/query", json=body).json()["cached"] is False
-    assert c.post("/query", json=body).json()["cached"] is True
-    api._CACHE.clear()
-    monkeypatch.setattr(api, "_query_uncached", lambda q: {"llm_error": "boom", "answer": "x"})
-    assert c.post("/query", json=body).json()["cached"] is False
-    assert len(api._CACHE) == 0
+def _setup(client, email):
+    h = register(client, email)
+    did, _ = upload_and_wait(client, h, pdfs.english_pdf())
+    db = SessionLocal()
+    doc = db.get(Document, did)
+    return db, doc
 
 
-def test_out_of_scope_uses_general_fallback_and_is_labelled(monkeypatch):
-    from fastapi.testclient import TestClient
-    from indicrag import api
-    api._CACHE.clear()
-    monkeypatch.setattr(api.llm, "configured", lambda: True)
-    monkeypatch.setattr(api.llm, "generate", lambda s, u: "Paris is the capital of France.")
-    r = TestClient(api.app).post("/query", json={"question": "What is the capital of France?", "method": "bm25"}).json()
-    assert r["answerable"] is False and r["citations"] == []
-    assert r["general_answer"].startswith("Paris") and r["speech_text"].startswith("Not from the university documents")
-    monkeypatch.setenv("INDICRAG_GENERAL_FALLBACK", "0")
-    api._CACHE.clear()
-    assert TestClient(api.app).post("/query", json={"question": "What is the capital of France?", "method": "bm25"}).json()["general_answer"] == ""
+def test_wrong_language_answer_is_retried_once(client):
+    db, doc = _setup(client, "retry@example.com")
+    llm = ScriptedLLM(["The exam is on 12 March 2025 [S1]", "Exam 12 March 2025 ko hogi [S1]"])
+    res = answer_question(db, doc.user_id, "Exam kab hai?", [doc], [], llm=llm)
+    assert res.language == "hinglish" and llm.calls == [False, True]
+    assert res.text.startswith("Exam 12 March") and res.meta.get("language_retry")
+    assert res.citations and res.citations[0].label.startswith("S")
+
+
+def test_citations_come_only_from_model_labels_and_bad_labels_ignored(client):
+    db, doc = _setup(client, "cite@example.com")
+    llm = ScriptedLLM(["The final examination is on 12 March 2025 [S1][S99]"])
+    res = answer_question(db, doc.user_id, "When is the final examination?", [doc], [], llm=llm)
+    assert [c.label for c in res.citations] == ["S1"]
+    assert res.citations[0].cited_by_model and "citations_unverified" not in res.meta
+    llm = ScriptedLLM(["The final examination is on 12 March 2025"])  # model forgot markers
+    res = answer_question(db, doc.user_id, "When is the final examination?", [doc], [], llm=llm)
+    assert res.meta.get("citations_unverified") and not any(c.cited_by_model for c in res.citations)
+
+
+def test_not_found_answer_has_no_citations(client):
+    db, doc = _setup(client, "nf@example.com")
+
+    class NF(ScriptedLLM):
+        def generate(self, *a, **k):
+            return GenResult("", not_found=True)
+
+    res = answer_question(db, doc.user_id, "Qui est le président?", [doc], [], llm=NF([]))
+    assert not res.grounded and not res.citations
+    res = answer_question(db, doc.user_id, "Who won the football match yesterday?", [doc], [], llm=NF([]))
+    assert "not available" in res.text

@@ -1,33 +1,43 @@
-# One command: docker compose up --build
-# Dense/hybrid-with-embeddings:  WITH_ML=1 docker compose up --build   (first run downloads the model)
+# Local development stack: docker compose up --build   (then open http://localhost:3000)
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: indigrag
+      POSTGRES_PASSWORD: indigrag
+      POSTGRES_DB: indigrag
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U indigrag"]
+      interval: 5s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: [qdrant:/qdrant/storage]
+
   backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
-      args:
-        WITH_ML: ${WITH_ML:-0}
+    build: ./backend
     env_file: [.env]
     environment:
-      INDICRAG_DATA: /app/data
-    volumes:
-      - ./data:/app/data            # your PDFs + processed JSONL stay on your machine
-      - ./indexes:/app/indexes      # cached embeddings
-      - hf_cache:/root/.cache/huggingface
+      DATABASE_URL: postgresql://indigrag:indigrag@postgres:5432/indigrag
+      QDRANT_URL: http://qdrant:6333
+      LOCAL_STORAGE_DIR: /app/data/files
+      CORS_ORIGINS: http://localhost:3000
+    depends_on:
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_started }
+    volumes: [files:/app/data/files]
     ports: ["8000:8000"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 15s
-      retries: 10
-      start_period: 60s
 
   frontend:
     build:
       context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
-    ports: ["3000:3000"]
+      args: { BACKEND_URL: "http://backend:8000" }
     depends_on: [backend]
+    ports: ["3000:3000"]
 
 volumes:
-  hf_cache:
+  pgdata:
+  qdrant:
+  files:

@@ -1,1 +1,0 @@
-"""IndicRAG-QA core package."""

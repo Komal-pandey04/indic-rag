@@ -2,27 +2,48 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Blue + white design system. Colors are RGB triplets so Tailwind opacity modifiers work. */
-:root, :root[data-theme="light"] {
-  --bg: 245 248 255; --surface: 255 255 255; --subtle: 235 241 254; --line: 217 227 245;
-  --ink: 15 27 61; --muted: 95 108 138;
-  --brand: 29 78 216; --brand-ink: 255 255 255; --brand-soft: 219 231 254;
-  --warn: 161 98 7; --warn-soft: 254 243 199; --ok: 4 120 87;
+:root {
+  --bg: 248 250 252;
+  --surface: 255 255 255;
+  --surface2: 241 245 249;
+  --line: 226 232 240;
+  --ink: 15 23 42;
+  --muted: 100 116 139;
+  --brand: 37 99 235;
+  --brand-dark: 30 64 175;
   color-scheme: light;
 }
-:root[data-theme="dark"] {
-  --bg: 9 15 30; --surface: 16 26 47; --subtle: 22 35 62; --line: 36 53 88;
-  --ink: 230 236 250; --muted: 147 162 196;
-  --brand: 96 165 250; --brand-ink: 8 18 40; --brand-soft: 25 44 82;
-  --warn: 251 191 36; --warn-soft: 56 42 10; --ok: 52 211 153;
+.dark {
+  --bg: 11 18 32;
+  --surface: 17 24 39;
+  --surface2: 30 41 59;
+  --line: 51 65 85;
+  --ink: 248 250 252;
+  --muted: 148 163 184;
+  --brand: 59 130 246;
+  --brand-dark: 37 99 235;
   color-scheme: dark;
 }
+
 html, body { height: 100%; }
-body {
-  background: rgb(var(--bg)); color: rgb(var(--ink));
-  font-family: Inter, system-ui, "Noto Sans Devanagari", "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
-}
-a { color: rgb(var(--brand)); }
-:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
-.scroll-thin::-webkit-scrollbar { width: 8px; } .scroll-thin::-webkit-scrollbar-thumb { background: rgb(var(--line)); border-radius: 8px; }
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+body { @apply bg-bg text-ink font-sans antialiased; }
+* { @apply border-line; }
+::selection { background: rgb(var(--brand) / 0.25); }
+
+.prose-chat { @apply text-sm leading-relaxed; }
+.prose-chat p { @apply my-2; }
+.prose-chat ul { @apply my-2 list-disc pl-5; }
+.prose-chat ol { @apply my-2 list-decimal pl-5; }
+.prose-chat table { @apply my-2 w-full border-collapse text-xs; }
+.prose-chat th, .prose-chat td { @apply border border-line px-2 py-1 text-left; }
+.prose-chat pre { @apply my-2 overflow-x-auto rounded-lg bg-surface2 p-3 text-xs; }
+.prose-chat code { @apply rounded bg-surface2 px-1 py-0.5 text-xs; }
+.prose-chat pre code { @apply bg-transparent p-0; }
+.prose-chat a { @apply text-brand; }
+
+.cite-chip { @apply mx-0.5 inline-flex cursor-pointer items-center rounded bg-brand/10 px-1.5 text-[11px] font-semibold text-brand no-underline hover:bg-brand/20; }
+
+@keyframes bounce-dot { 0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; } 40% { transform: scale(1); opacity: 1; } }
+.typing-dot { @apply inline-block h-1.5 w-1.5 rounded-full bg-muted; animation: bounce-dot 1.2s infinite ease-in-out; }
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }

@@ -1,0 +1,3 @@
+# Optional: local multilingual embeddings / reranker / Whisper (large downloads, needs HuggingFace access)
+sentence-transformers>=3.0
+faster-whisper>=1.0

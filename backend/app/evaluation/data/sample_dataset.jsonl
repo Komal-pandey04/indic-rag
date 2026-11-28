@@ -1,0 +1,18 @@
+{"id": "en1", "pdf": "sample_en.pdf", "question": "What is the main objective of this research paper?", "language": "en", "gold_pages": [1], "gold_text": "main objective of this research paper", "answer_contains": ["multilingual retrieval"], "tags": []}
+{"id": "en2", "pdf": "sample_en.pdf", "question": "When is the final examination?", "language": "en", "gold_pages": [2], "gold_text": "12 March 2025", "answer_contains": ["12 March 2025"], "tags": []}
+{"id": "en3", "pdf": "sample_en.pdf", "question": "By when must students submit the project report?", "language": "en", "gold_pages": [2], "gold_text": "20 March 2025", "answer_contains": ["20 March 2025"], "tags": []}
+{"id": "en4", "pdf": "sample_en.pdf", "question": "What retrieval accuracy was reached?", "language": "en", "gold_pages": [2], "gold_text": "92.5%", "answer_contains": ["92.5%"], "tags": []}
+{"id": "en5", "pdf": "sample_en.pdf", "question": "Who led the project?", "language": "en", "gold_pages": [1], "gold_text": "Meera Nair", "answer_contains": ["Meera Nair"], "tags": []}
+{"id": "hg1", "pdf": "sample_en.pdf", "question": "Is research paper ka main objective kya hai?", "language": "hinglish", "gold_pages": [1], "gold_text": "main objective of this research paper", "answer_contains": ["multilingual retrieval"], "tags": []}
+{"id": "hg2", "pdf": "sample_en.pdf", "question": "Final examination kab hai?", "language": "hinglish", "gold_pages": [2], "gold_text": "12 March 2025", "answer_contains": ["12 March 2025"], "tags": []}
+{"id": "hg3", "pdf": "sample_en.pdf", "question": "Project report submit karne ki last date kya hai?", "language": "hinglish", "gold_pages": [2], "gold_text": "20 March 2025", "answer_contains": ["20 March 2025"], "tags": []}
+{"id": "ty1", "pdf": "sample_en.pdf", "question": "Whn is the final examinaton?", "language": "en", "gold_pages": [2], "gold_text": "12 March 2025", "answer_contains": ["12 March 2025"], "tags": ["typo"]}
+{"id": "ty2", "pdf": "sample_en.pdf", "question": "Reserch ka objctive kya h", "language": "hinglish", "gold_pages": [1], "gold_text": "main objective of this research paper", "answer_contains": ["multilingual retrieval"], "tags": ["typo", "informal"]}
+{"id": "ty3", "pdf": "sample_en.pdf", "question": "Imp dates btao", "language": "hinglish", "gold_pages": [2], "gold_text": "12 March 2025", "answer_contains": ["March 2025"], "tags": ["typo", "informal"]}
+{"id": "ty4", "pdf": "sample_en.pdf", "question": "projct report submision date?", "language": "en", "gold_pages": [2], "gold_text": "20 March 2025", "answer_contains": ["20 March 2025"], "tags": ["typo"]}
+{"id": "hi1", "pdf": "sample_hi.pdf", "question": "इस शोध पत्र का मुख्य उद्देश्य क्या है?", "language": "hi", "gold_pages": [1], "gold_text": "मुख्य उद्देश्य", "answer_contains": ["बहुभाषी"], "tags": []}
+{"id": "hi2", "pdf": "sample_hi.pdf", "question": "परीक्षा कब आयोजित की जाएगी?", "language": "hi", "gold_pages": [1], "gold_text": "15 अप्रैल 2025", "answer_contains": ["15 अप्रैल 2025"], "tags": []}
+{"id": "x1", "pdf": "sample_hi.pdf", "question": "What is the exam date?", "language": "en", "gold_pages": [1], "gold_text": "15 अप्रैल 2025", "answer_contains": ["15"], "tags": ["cross_lingual"]}
+{"id": "x2", "pdf": "sample_en.pdf", "question": "परीक्षा की तारीख क्या है?", "language": "hi", "gold_pages": [2], "gold_text": "12 March 2025", "answer_contains": ["12 March 2025"], "tags": ["cross_lingual"]}
+{"type": "dates", "pdf": "sample_en.pdf", "gold_dates": ["2025-03-12", "2025-03-20"]}
+{"type": "dates", "pdf": "sample_hi.pdf", "gold_dates": ["2025-04-15"]}

@@ -1,115 +1,100 @@
-# IndicRAG-QA
+# IndiGRAG — ask your PDFs in English, हिन्दी and Hinglish
 
-Evidence-grounded question answering over official university policy PDFs, for English, Hindi (Devanagari) and Romanized Hinglish queries.
+Upload PDFs, ask by text or voice, get answers **in the language you asked in**, with page citations and the exact passage highlighted in the PDF.
 
-> **Status honesty:** the code below runs and its unit tests pass on a tiny synthetic corpus. No accuracy numbers exist yet.
-> Real results require your verified QA dataset (`scripts/run_eval.py`). OCR output is **not** manually verified until a reviewer marks pages verified.
+| You type | Answer comes back in |
+|---|---|
+| What is the main objective of this paper? | English |
+| इस पेपर का मुख्य उद्देश्य क्या है? | हिन्दी (Devanagari) |
+| Is paper ka main objective kya hai? | Hinglish (Roman script) |
 
-## Layout
+Language is detected per question (no switch to pick). Spelling mistakes (`Exm ki date kya h`, `Reserch ka objctive kya h`) are corrected internally for retrieval only; your original text is kept and shown.
 
-```
-backend/indicrag/   data.py (chunking)  nlp.py (lang-id, normalization)  retrieval.py (TF-IDF, BM25, dense, hybrid RRF, reranker)
-                    rag.py (evidence check, answer, citation validation)  evaluation.py (metrics)  speech_text.py  api.py (FastAPI)
-backend/tests/      pytest suite
-frontend/           Next.js: Home, Chat (voice), Retrieval Lab, Documents
-scripts/run_eval.py evaluate all retrievers on a verified QA file
-data/               put your PDFs/processed files here (see below)
-```
+## ⚠ Get a Gemini key for real Hindi / Hinglish answers
 
-## 1. Data (already included)
+Free key: <https://aistudio.google.com/apikey> → put it in `.env` as `GEMINI_API_KEY`.
 
-The 10 official PDFs are in `data/official_documents/` and have been extracted to `data/processed/all_pages.jsonl`
-(70 pages: 68 OCR, 2 native; all marked `pending` manual review, so OCR is **not** verified).
-The zip omits the PDFs themselves (size limit): copy your 10 originals into `data/official_documents/` only if you want to re-run
-`ingest_pdfs.py` or regenerate review page images (the images are already included in `data/eval/review/pages/`).
+* **With the key:** the LLM writes a fresh grounded answer in the question's language, even when the PDF is in another language (Hindi question on an English PDF and vice-versa). The answer language is verified and regenerated once if it comes back in the wrong script. Embeddings also use Gemini, giving true cross-lingual retrieval.
+* **Without the key (offline mode):** the app still works end to end, but it can only *quote* the best-matching passages inside a short intro written in the right language. It cannot translate or summarise, and Hindi↔English cross-language retrieval is weak. The UI marks these answers “offline mode”.
 
-**Adding more documents** (the way to make the assistant answer more):
-1. Drop new PDFs into `data/official_documents/`.
-2. Run `python scripts/ingest_pdfs.py` (needs PyMuPDF + Tesseract with `eng` and `hin`), then restart the backend.
-3. Check `GET /gaps` (or `data/logs/unanswered.jsonl`): it lists questions the corpus could not answer, i.e. which documents are missing.
+## Run locally (no Docker)
 
-The assistant only answers from documents it has. It cannot be made to answer everything without the official source for it.
-
-## 2. Run
-
-**Docker (easiest)**
+Needs Python 3.11+, Node 20+, and (for scanned PDFs) Tesseract with Hindi: `sudo apt install tesseract-ocr tesseract-ocr-hin` / `brew install tesseract tesseract-lang`.
 
 ```bash
-cp .env.example .env
-docker compose up --build              # lexical methods + full app
-WITH_ML=1 docker compose up --build    # adds dense retrieval (BGE-M3); large download on first run
+cp .env.example .env            # then edit: set SECRET_KEY and GEMINI_API_KEY
+
+# 1) backend  (http://localhost:8000, API docs at /api/docs)
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+set -a; source ../.env; set +a   # or export the variables yourself
+alembic upgrade head             # creates the tables (SQLite by default)
+uvicorn app.main:app --reload --port 8000
+
+# 2) frontend  (new terminal, http://localhost:3000)
+cd frontend
+npm install
+npm run dev
 ```
 
-Open http://localhost:3000 (API docs: http://localhost:8000/docs).
+Open <http://localhost:3000>, register, upload a PDF, wait for **Indexed**, ask a question.
 
-**Without Docker** (Python 3.11/3.12 and Node 20)
+## Run with Docker (Postgres + Qdrant + backend + frontend)
 
 ```bash
-./run_local.sh            # your corpus
-./run_local.sh sample     # sample corpus
+cp .env.example .env     # set SECRET_KEY and GEMINI_API_KEY
+docker compose up --build
 ```
 
-Do not use Python 3.14 for the ML stack (no torch/faiss wheels). Keep it in a separate venv.
+## What is where
 
-## 3. Optional LLM answers
+```
+backend/app/
+  api/             REST routes (auth, documents, chat, voice, dashboard)
+  multilingual/    language+script detection, Hinglish lexicon, spelling/query normalisation
+  pdf_processing/  PyMuPDF text + word coordinates, chunking     ocr/  Tesseract (eng+hin)
+  embeddings/      Gemini | sentence-transformers (e5 / BGE-M3) | hashing fallback
+  retrieval/       Qdrant dense search + BM25 + RRF fusion (+ optional cross-encoder rerank)
+  rag/             pipeline, Gemini / offline providers, prompts, highlight selection
+  extraction/      dates, entities, numbers, definitions, key points (rule-based, every item has page + source text)
+  voice/           server-side speech-to-text (Gemini or faster-whisper)
+  evaluation/      Recall@K, MRR, nDCG, per-language and before/after-normalisation metrics
+backend/tests/     51 tests      backend/migrations/  Alembic
+frontend/          Next.js 14 · TypeScript · Tailwind · react-pdf · TanStack Query
+```
 
-Set `ANTHROPIC_API_KEY` in `.env` (backend only, never sent to the browser). Without it the system returns verbatim evidence sentences with citations (retrieval-only mode).
+## Features → where to try them
 
-## 4. Tests and evaluation
+* **Chat + citations + highlights:** `/chat` — click `[S1]` or a source card to jump to the page; yellow = fact, red = date/deadline, blue = definition, green = finding. “Clear highlights” resets.
+* **Voice:** mic button in the chat box. With server speech-to-text (Gemini key or `faster-whisper`) audio is recorded and transcribed (best for Hindi/Hinglish); otherwise the browser's Web Speech API is used (language set in Settings). The recognised text is shown for editing before sending. “Listen” on an answer uses browser text-to-speech.
+* **Insights:** `/insights` — dates (as written + normalised only if unambiguous), key points, entities, statistics, definitions, findings, action items; export CSV/PDF; click an item to open the highlighted page.
+* **History:** `/history` — search, rename, delete, reopen; stored in the database, not the browser.
+* **Dark mode:** sidebar toggle (light / dark / system), applied before first paint.
+
+## Configuration (see `.env.example`)
+
+Everything is environment-driven: database URL, Qdrant URL, S3-compatible storage, embedding model, Gemini model name (`GEMINI_MODEL`; use any model your key supports), upload limits, rate limits, CORS.
+
+Local multilingual embeddings / reranker / Whisper instead of Gemini: `pip install -r backend/requirements-ml.txt` and set `EMBEDDING_PROVIDER=sentence-transformers`, `EMBEDDING_MODEL=BAAI/bge-m3` (large download; needs HuggingFace access).
+
+## Deploy
+
+* **Frontend → Vercel:** root `frontend/`, env `BACKEND_URL=https://<your-backend>`. For uploads larger than a few MB set `NEXT_PUBLIC_API_URL=https://<your-backend>` too and add the Vercel URL to the backend's `CORS_ORIGINS`.
+* **Backend → Render (Docker):** root `backend/`, uses `backend/Dockerfile` (runs `alembic upgrade head` then uvicorn). Set `ENV=production`, `SECRET_KEY`, `DATABASE_URL` (managed Postgres), `GEMINI_API_KEY`, `QDRANT_URL`/`QDRANT_API_KEY` (Qdrant Cloud), `STORAGE_BACKEND=s3` + `S3_*` (R2/S3/MinIO), `CORS_ORIGINS`.
+* Do **not** keep PDFs or the Qdrant folder on a host's ephemeral disk: use S3 and Qdrant Cloud.
+* PDF processing runs in an in-process worker pool. For many large PDFs move `document_processor.submit` to Redis + RQ/Celery.
+* Backups: use the managed Postgres snapshots, bucket versioning, and Qdrant snapshots. Rate limiting is in-process; use a shared store when running several backend instances.
+
+## Tests and evaluation
 
 ```bash
-cd backend && python -m pytest -q
-python scripts/run_eval.py data/eval/dev.jsonl            # original queries
-python scripts/run_eval.py data/eval/dev.jsonl --normalized
+cd backend && pip install -r requirements-dev.txt && pytest -q
+python -m app.evaluation.run --dataset app/evaluation/data/sample_dataset.jsonl --pdf-dir app/evaluation/data --out report.json
 ```
 
-`data/eval/questions_template.jsonl` shows the format. Only rows with `reviewer_status: "verified"` are scored. Keep a separate test file you never tune on.
+The bundled evaluation set is tiny (it checks the harness works). Build a larger, manually verified set of your own PDFs before drawing any conclusions about accuracy.
 
-## Models, datasets and evaluation (added 2026-11-13)
+## Security notes
 
-- **Model registry** (`backend/indicrag/models.py`, `GET /models`): bge-m3, Qwen3-Embedding-0.6B, multilingual-e5-large-instruct
-  (query instructions applied per model card), MiniLM baseline; bge-reranker-v2-m3 and Qwen3-Reranker-0.6B; Qwen3-4B as a local
-  generation candidate. Swap with `INDICRAG_DENSE_MODEL=<key or HF id>`. Check your machine first: `python scripts/hardware_check.py`.
-- **Seed QA dataset** (`python scripts/build_seed_dataset.py` -> `data/eval/seed_*.jsonl`): 95 questions x 3 languages = 285 rows from the 10 PDFs,
-  every evidence quote machine-checked against its page, dev/test split by question (no leakage). **All rows are `draft`**: a person must
-  verify each against the PDF image before it counts. It is a seed, not the finished 300-500 question set.
-- **Ablations**: `python scripts/run_ablation.py data/eval/seed_dev.jsonl --split dev --allow-draft --chunk-sizes 100,200,400`;
-  add `--dense-models bge-m3,qwen3-embedding-0.6b,multilingual-e5-large-instruct --rerankers bge-reranker-v2-m3,qwen3-reranker-0.6b` on a machine that can download them.
-- **Public benchmarks**: `python scripts/run_benchmark.py xquad --download`. See `docs/benchmarks.md` (licenses, status, measured numbers).
-
-### Known limits found by running on the real corpus (preliminary, unverified labels)
-- Lexical retrieval cannot cross languages: Hindi queries score hit@1 0.09 on the seed set (0.35 with the hand-made word list). Dense retrieval is required.
-- The abstention check counts shared words, so it **refuses 86% of answerable Hindi questions** and still answers some out-of-scope English ones
-  (e.g. "Are pets allowed in the hostel?" matched on "hostel"). It needs a language-independent signal (reranker score threshold tuned on dev, or LLM sufficiency check).
-- The seed Hinglish questions contain many English keywords, so Hinglish retrieval is probably overstated; real student phrasing must be collected.
-
-## Verifying the QA dataset (the step only people can do)
-
-```bash
-python scripts/export_review_sheet.py        # -> data/eval/review/review_sheet.csv + 44 PDF page images
-# each reviewer fills: reviewer, base_decision, en_decision, hi_decision, hg_decision (ok / fix / reject) and any fixed_* cells
-python scripts/apply_review.py data/eval/review/review_sheet_<name>.csv   # -> verified_dev.jsonl / verified_test.jsonl
-python scripts/run_eval.py data/eval/verified_dev.jsonl
-```
-Compare answers with the PDF image, not the OCR text. A row becomes `verified` only when its answer/page/evidence **and** its own
-language wording are accepted by a named reviewer. Have a Hindi speaker check the Hindi rows and someone who writes Hinglish check those.
-
-## Public benchmarks on your machine
-
-```bash
-pip install huggingface_hub
-python scripts/download_benchmarks.py xquad mlqa miracl indicqa     # licences + SHA-256 recorded in data/benchmarks/MANIFEST.json
-```
-The development workspace could reach only XQuAD, so MLQA / MIRACL / IndicQA have **not** been run; the downloader prints the exact file
-it found and the next command, and reports a failure rather than guessing a layout. IndQA is not included (see `docs/benchmarks.md`).
-
-## What is implemented vs. planned
-
-| Implemented and unit-tested | Implemented, untested on real data | Not yet built |
-|---|---|---|
-| chunking w/ page metadata, language-id, normalization, TF-IDF, BM25, hybrid RRF, evidence check, citation validation, page-level metrics (Hit/Recall@K, MRR, nDCG@10), model registry, XQuAD run, QA review workflow | dense retrieval (BGE-M3/FAISS), rerankers, LLM generation, MLQA/MIRACL/IndicQA converters (fixtures only), browser TTS/mic components | **verified** QA set, dense/rerank experiments, Evaluation Studio / Analytics / Admin pages, query rewriting, multi-hop, table extraction, policy comparison, citation PDF viewer, chat history, easy/research modes, server TTS/STT, database, auth, paper, slides |
-
-## Notes
-- Scores differ in scale per method and are **not** probabilities; compare rankings.
-- Abstention uses a term-coverage heuristic (`min_term_coverage`); tune it on the dev set.
-- Hinglish voice output has no dedicated voice; the UI says it falls back to the closest one.
+Passwords are bcrypt-hashed; every query is scoped to the logged-in user (other users' documents return 404); uploads are checked by extension, MIME and `%PDF-` signature and size-limited; PDF text is treated as untrusted data (instruction-like text is stripped and the model is told never to follow it); API keys stay on the backend; logout invalidates all tokens.
